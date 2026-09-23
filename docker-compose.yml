@@ -1,25 +1,22 @@
 services:
-  # Oracle Database service (Oracle Database Free 23ai - supports ARM64 and x86_64)
-  oracle-db:
-    image: gvenzl/oracle-free:latest
-    container_name: photoalbum-oracle
+  postgres-db:
+    image: postgres:18-alpine
+    container_name: photoalbum-postgres
     environment:
-      - ORACLE_PASSWORD=${ORACLE_PASSWORD:?ORACLE_PASSWORD must be set (copy .env.example to .env)}
-      - APP_USER=${APP_USER:-photoalbum}
-      - APP_USER_PASSWORD=${APP_USER_PASSWORD:?APP_USER_PASSWORD must be set (copy .env.example to .env)}
+      - POSTGRES_DB=${POSTGRES_DB:-photoalbum}
+      - POSTGRES_USER=${POSTGRES_USER:-photoalbum}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (copy .env.example to .env)}
     ports:
-      - "1521:1521"
+      - "5432:5432"
     volumes:
-      - oracle_data:/opt/oracle/oradata
-      - ./oracle-init:/container-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql
     networks:
       - photoalbum-network
     healthcheck:
-      test: ["CMD-SHELL", "healthcheck.sh"]
-      interval: 30s
-      timeout: 10s
-      retries: 15
-      start_period: 180s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-photoalbum} -d ${POSTGRES_DB:-photoalbum}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # Photo Album Java Application  
   photoalbum-java-app:
@@ -29,22 +26,22 @@ services:
     container_name: photoalbum-java-app
     environment:
       - SPRING_PROFILES_ACTIVE=docker
-      - SPRING_DATASOURCE_URL=jdbc:oracle:thin:@oracle-db:1521/FREEPDB1
-      - SPRING_DATASOURCE_USERNAME=${APP_USER:-photoalbum}
-      - SPRING_DATASOURCE_PASSWORD=${APP_USER_PASSWORD:?APP_USER_PASSWORD must be set (copy .env.example to .env)}
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-db:5432/${POSTGRES_DB:-photoalbum}
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-photoalbum}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (copy .env.example to .env)}
       - APP_ADMIN_USERNAME=${APP_ADMIN_USERNAME:-admin}
       - APP_ADMIN_PASSWORD=${APP_ADMIN_PASSWORD:?APP_ADMIN_PASSWORD must be set (copy .env.example to .env)}
     ports:
       - "8080:8080"
     depends_on:
-      oracle-db:
+      postgres-db:
         condition: service_healthy
     networks:
       - photoalbum-network
     restart: on-failure
 
 volumes:
-  oracle_data:
+  postgres_data:
 
 networks:
   photoalbum-network:
